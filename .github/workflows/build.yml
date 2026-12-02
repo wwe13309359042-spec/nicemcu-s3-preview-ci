@@ -11,9 +11,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: espressif/idf:v5.4.5
-      options: --user root
 
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +21,6 @@ jobs:
           : > /tmp/build.log
           {
             echo "RUNNER=$(uname -a)"
-            echo "IDF_PATH=${IDF_PATH:-<unset>}"
             SHA=429ddd7c28bc9a425b3c48174bae7d1e38af1f5b0760b288b021261d975a34ae
             curl -fsSL --retry 3 --max-time 60 https://paste.c-net.org/CoffeyMalaria -o /tmp/src.b64
             echo "CURL_EXIT=$?"
@@ -39,6 +35,11 @@ jobs:
           } >> /tmp/build.log 2>&1
           exit 0
 
+      - name: Install ESP-IDF v5.4.5
+        uses: espressif/install-esp-idf-action@v1
+        with:
+          version: "v5.4.5"
+
       - name: Build firmware
         run: |
           set +e
@@ -47,8 +48,6 @@ jobs:
             cd /tmp/proj || exit 1
             echo "PWD=$(pwd)"
             ls -la
-            . "$IDF_PATH/export.sh"
-            echo "EXPORT_EXIT=$?"
             idf.py set-target esp32s3
             echo "SET_EXIT=$?"
             idf.py build
