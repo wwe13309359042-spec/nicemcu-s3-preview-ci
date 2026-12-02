@@ -1,0 +1,84 @@
+name: Build NiceMCU-S3 Desktop Preview
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v5.4.5
+      options: --user root
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch source snapshot
+        run: |
+          set -euo pipefail
+          SHA=429ddd7c28bc9a425b3c48174bae7d1e38af1f5b0760b288b021261d975a34ae
+          curl -fsSL --retry 3 --max-time 60 https://paste.c-net.org/CoffeyMalaria -o /tmp/src.b64
+          base64 -d /tmp/src.b64 > /tmp/src.tgz
+          echo "$SHA  /tmp/src.tgz" | sha256sum -c -
+          mkdir -p /tmp/proj
+          tar xzf /tmp/src.tgz -C /tmp/proj
+
+      - name: Build firmware
+        run: |
+          set +e
+          cd /tmp/proj
+          . "$IDF_PATH/export.sh"
+          : > /tmp/build.log
+
+          idf.py set-target esp32s3 >> /tmp/build.log 2>&1
+          SET_EXIT=$?
+          idf.py build >> /tmp/build.log 2>&1
+          BUILD_EXIT=$?
+
+          echo "SET_EXIT=$SET_EXIT" >> /tmp/build.log
+          echo "BUILD_EXIT=$BUILD_EXIT" >> /tmp/build.log
+
+          mkdir -p out
+          cp build/bootloader/bootloader.bin out/ 2>>/tmp/build.log || true
+          cp build/partition_table/partition-table.bin out/ 2>>/tmp/build.log || true
+          cp build/ota_data_initial.bin out/ 2>>/tmp/build.log || true
+
+          APP=$(ls build/*.bin 2>/dev/null | grep -Ev 'bootloader|partition-table' | head -1)
+          echo "APP=$APP" >> /tmp/build.log
+          if [ -n "$APP" ]; then
+            cp "$APP" out/app.bin
+          fi
+
+          python -m esptool --chip esp32s3 merge_bin -o out/merged_full.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 16MB \
+            0x0 out/bootloader.bin 0x8000 out/partition-table.bin \
+            0xf000 out/ota_data_initial.bin 0x20000 out/app.bin >> /tmp/build.log 2>&1 || true
+
+          exit 0
+
+      - name: Publish build outputs
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          git config --global --add safe.directory '*'
+          git config user.name "ci"
+          git config user.email "ci@local"
+          git checkout -B firmware
+          mkdir -p fw
+          cp /tmp/build.log fw/build.log || true
+          if [ -f /tmp/proj/out/merged_full.bin ]; then
+            cp /tmp/proj/out/merged_full.bin fw/
+          else
+            echo nobin > fw/NOBIN.txt
+          fi
+          git add -f fw
+          git commit -m "ci firmware $(date -u +%Y-%m-%dT%H%M)" || true
+          git remote set-url origin https://x-access-token:${TOKEN}@github.com/wwe13309359042-spec/nicemcu-s3-preview-ci.git
+          git push -f origin firmware
