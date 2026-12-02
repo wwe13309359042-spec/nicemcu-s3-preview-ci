@@ -21,8 +21,8 @@ jobs:
           : > /tmp/build.log
           {
             echo "RUNNER=$(uname -a)"
-            SHA=429ddd7c28bc9a425b3c48174bae7d1e38af1f5b0760b288b021261d975a34ae
-            curl -fsSL --retry 3 --max-time 60 https://paste.c-net.org/CoffeyMalaria -o /tmp/src.b64
+            SHA=8d8a415ffbaff7973552f8c4fcc67a27aeba52b21229b6e3056b7f28e7bf1feb
+            curl -fsSL --retry 3 --max-time 60 https://paste.c-net.org/BagelReign -o /tmp/src.b64
             echo "CURL_EXIT=$?"
             base64 -d /tmp/src.b64 > /tmp/src.tgz
             echo "B64_EXIT=$?"
@@ -56,7 +56,7 @@ jobs:
             cp build/bootloader/bootloader.bin out/ 2>>/tmp/build.log || true
             cp build/partition_table/partition-table.bin out/ 2>>/tmp/build.log || true
             cp build/ota_data_initial.bin out/ 2>>/tmp/build.log || true
-            APP=$(ls build/*.bin 2>/dev/null | grep -Ev 'bootloader|partition-table' | head -1)
+            APP=$(ls build/*.bin 2>/dev/null | grep -Ev 'bootloader|partition-table|ota_data_initial' | head -1)
             echo "APP=$APP"
             if [ -n "$APP" ]; then
               cp "$APP" out/app.bin
