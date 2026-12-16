@@ -14,30 +14,60 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install ESP-IDF v5.4.5
-        uses: espressif/install-esp-idf-action@v1
+      - name: Cache ESP-IDF
+        uses: actions/cache@v4
         with:
-          version: "v5.4.5"
+          path: |
+            ~/esp/esp-idf
+            ~/.espressif
+          key: idf-5.4.5-v1
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ github.sha }}
+          restore-keys: |
+            ccache-
+
+      - name: Install ESP-IDF
+        run: |
+          if [ ! -d "$HOME/esp/esp-idf/.git" ]; then
+            mkdir -p "$HOME/esp"
+            git clone -b v5.4.5 --depth 1 --recursive https://github.com/espressif/esp-idf.git "$HOME/esp/esp-idf"
+          fi
+          cd "$HOME/esp/esp-idf"
+          ./install.sh esp32s3
+          sudo apt-get install -y ccache || true
+          export CCACHE_DIR=$HOME/.ccache
+          ccache -M 3G
 
       - name: Build
         run: |
-          set -o pipefail
-          idf.py set-target esp32s3 2>&1 | tail -50
-          idf.py build 2>&1 | tee /tmp/build.log | tail -120
+          set +e
+          . $HOME/esp/esp-idf/export.sh
+          export CCACHE_DIR=$HOME/.ccache
+          idf.py set-target esp32s3 > /tmp/build.log 2>&1
+          idf.py build >> /tmp/build.log 2>&1
           echo "BUILD_EXIT=$?"
-          grep -c "error:" /tmp/build.log || true
+          tail -30 /tmp/build.log
+          grep -E "error:" /tmp/build.log | head -20
 
       - name: Merge bin
         run: |
+          set -e
           mkdir -p out
-          cp build/bootloader/bootloader.bin out/ || true
-          cp build/partition_table/partition-table.bin out/ || true
-          cp build/phy_init_data.bin out/ 2>/dev/null || true
+          cp build/bootloader/bootloader.bin out/
+          cp build/partition_table/partition-table.bin out/
           cp build/nicemcu_adb_otg.bin out/app.bin
+          ARGS="0x0 out/bootloader.bin 0x8000 out/partition-table.bin"
+          if [ -f build/phy_init_data.bin ]; then
+            cp build/phy_init_data.bin out/
+            ARGS="$ARGS 0xf000 out/phy_init_data.bin"
+          fi
+          ARGS="$ARGS 0x10000 out/app.bin"
           python -m esptool --chip esp32s3 merge_bin -o out/merged_full.bin \
-            --flash_mode dio --flash_freq 80m --flash_size 16MB \
-            0x0 out/bootloader.bin 0x8000 out/partition-table.bin \
-            0xf000 out/phy_init_data.bin 0x10000 out/app.bin
+            --flash_mode dio --flash_freq 80m --flash_size 16MB $ARGS
           ls -l out/
 
       - name: Upload artifact
